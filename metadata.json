@@ -1,0 +1,6 @@
+{
+  "name": "Prompt Party",
+  "description": "A multiplayer social game where you compete to create the most convincing fake prompts for AI-generated images.",
+  "requestFramePermissions": [],
+  "majorCapabilities": []
+}

@@ -1,0 +1,58 @@
+{
+  "entities": {
+    "Lobby": {
+      "title": "Lobby",
+      "description": "Main game session container.",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string", "description": "Unique 6-character lobby code." },
+        "status": { "type": "string", "enum": ["waiting", "in-progress", "finished"] },
+        "hostId": { "type": "string" },
+        "currentRound": { "type": "integer" },
+        "maxRounds": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["code", "status", "hostId", "currentRound", "maxRounds", "createdAt"]
+    },
+    "Player": {
+      "title": "Player",
+      "description": "A player within a lobby.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "score": { "type": "integer" },
+        "isHost": { "type": "boolean" },
+        "joinedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "score", "isHost", "joinedAt"]
+    },
+    "Round": {
+      "title": "Round",
+      "description": "A single round in the game.",
+      "type": "object",
+      "properties": {
+        "imageUrl": { "type": "string" },
+        "realPrompt": { "type": "string" },
+        "status": { "type": "string", "enum": ["prompting", "voting", "results"] },
+        "decoys": { "type": "object", "description": "Map of playerId to submitted decoy prompt." },
+        "votes": { "type": "object", "description": "Map of playerId to the prompt text they voted for." },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["imageUrl", "realPrompt", "status", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/lobbies/{lobbyId}": {
+      "schema": "Lobby",
+      "description": "Active game lobbies."
+    },
+    "/lobbies/{lobbyId}/players/{playerId}": {
+      "schema": "Player",
+      "description": "Players in each lobby."
+    },
+    "/lobbies/{lobbyId}/rounds/{roundIndex}": {
+      "schema": "Round",
+      "description": "Rounds within a lobby, indexed by number."
+    }
+  }
+}

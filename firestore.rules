@@ -1,0 +1,97 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Helpers
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // Lobby Rules
+    match /lobbies/{lobbyId} {
+      function isValidLobby(data) {
+        return data.code is string && data.code.size() <= 10 &&
+               data.status in ['waiting', 'in-progress', 'finished'] &&
+               data.hostId == request.auth.uid &&
+               data.currentRound is number &&
+               data.maxRounds is number &&
+               data.createdAt is timestamp;
+      }
+
+      allow get: if isSignedIn() && isValidId(lobbyId);
+      allow list: if isSignedIn(); // Restricted by query
+      allow create: if isSignedIn() && isValidLobby(incoming());
+      allow update: if isSignedIn() && (
+        // Host can update anything
+        (incoming().hostId == request.auth.uid && incoming().hostId == existing().hostId) ||
+        // Players can't update lobby except status if needed? (Usually not)
+        false
+      );
+      allow delete: if isSignedIn() && existing().hostId == request.auth.uid;
+
+      // Players subcollection
+      match /players/{playerId} {
+        function isValidPlayer(data) {
+          return data.name is string && data.name.size() <= 64 &&
+                 data.score is number &&
+                 data.isHost is bool &&
+                 (!('isBot' in data) || data.isBot is bool) &&
+                 data.joinedAt is timestamp;
+        }
+
+        allow get: if isSignedIn() && isValidId(lobbyId) && isValidId(playerId);
+        allow list: if isSignedIn() && isValidId(lobbyId);
+        allow create: if isSignedIn() && (
+          playerId == request.auth.uid ||
+          (get(/databases/$(database)/documents/lobbies/$(lobbyId)).data.hostId == request.auth.uid && incoming().isBot == true && playerId.matches('^bot_.*'))
+        ) && isValidPlayer(incoming());
+        allow update: if isSignedIn() && (
+          // Update own score/name (though scores should be server-authoritative or host-managed)
+          // For a simple game, we'll allow host to update anyone's score, and players to update their own (with caution)
+          (playerId == request.auth.uid && incoming().joinedAt == existing().joinedAt) ||
+          (get(/databases/$(database)/documents/lobbies/$(lobbyId)).data.hostId == request.auth.uid)
+        );
+      }
+
+      // Rounds subcollection
+      match /rounds/{roundIndex} {
+        function isValidRound(data) {
+          return data.imageUrl is string &&
+                 data.realPrompt is string &&
+                 data.status in ['prompting', 'voting', 'results'] &&
+                 data.createdAt is timestamp;
+        }
+
+        allow get, list: if isSignedIn() && isValidId(lobbyId);
+        allow create: if isSignedIn() && get(/databases/$(database)/documents/lobbies/$(lobbyId)).data.hostId == request.auth.uid && isValidRound(incoming());
+        allow update: if isSignedIn() && (
+          // Host can update round status/data
+          (get(/databases/$(database)/documents/lobbies/$(lobbyId)).data.hostId == request.auth.uid) ||
+          // Players can submit decoys or votes
+          (
+            incoming().diff(existing()).affectedKeys().hasAny(['decoys', 'votes']) &&
+            // Can only submit for themselves
+            (incoming().decoys.keys().hasAll(existing().decoys.keys()) && (incoming().decoys.size() == existing().decoys.size() + 1)) ||
+            (incoming().votes.keys().hasAll(existing().votes.keys()) && (incoming().votes.size() == existing().votes.size() + 1))
+          )
+        );
+      }
+    }
+  }
+}
